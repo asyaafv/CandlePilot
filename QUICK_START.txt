@@ -1,0 +1,29 @@
+CANDLEPILOT — WINDOWS QUICK START
+
+1. Extract the entire ZIP. Open the CandlePilot folder.
+2. Install Python if needed (3.12 recommended):
+   https://www.python.org/downloads/windows/
+3. Double-click START.bat. Keep its terminal open.
+4. The browser opens at http://127.0.0.1:8765.
+5. Click Start agent for the synthetic replay, or Strategy lab to compare rules.
+
+NO DEPOSIT OR BROKERAGE ACCOUNT NEEDED FOR THE REPLAY.
+Synthetic results are not evidence of real profitability.
+
+LM STUDIO:
+Load your model, then start LM Studio's local API server.
+In the dashboard, Connections & limits -> Test model connection.
+See README.md for .env settings and optional entry reviews.
+
+WEBULL PAPER TRADING:
+Run install-webull.bat to install the optional official SDK.
+Get SANDBOX credentials from Webull Developer Console's paperTrade mode.
+Copy .env.example to .env and enter keys locally. Never send secrets in chat.
+See README.md for account ID lookup and sandbox verification steps.
+Only a dedicated Individual Cash SANDBOX account is supported.
+
+Pause stops future submissions; it does not cancel orders or close positions.
+Use Webull to manage working orders and positions when the agent is paused.
+The agent has no real-money mode and no automatic web-search tool.
+
+Full source code, 38 automated tests, and detailed limitations are included.

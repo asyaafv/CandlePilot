@@ -1,0 +1,39 @@
+CandlePilot verification
+
+AUTOMATED TESTS: 38 passed
+Command: python -m unittest discover -s tests -v
+Environment: Python 3.12, Linux. Windows launcher supplied, not executed here.
+
+Coverage includes:
+- Next-open fills and no look-ahead into future candles
+- Defined trend, channel breakout, and engulfing rules
+- Costs on both sides, gap-aware stops, daily and drawdown gates
+- CSV validation and chronological split
+- Persistent order-intent uniqueness and restart state
+- Mock Webull sandbox automation with capped allocation
+- Duplicate/uncertain orders, stale candles, partial-fill overlap prevention
+- Model failures blocking entries while leaving exits independent
+- Loopback-only model URL and short stateless model requests
+- Local dashboard HTTP endpoints, CSRF and cross-origin protection
+
+STATIC CHECKS:
+- Python modules compile
+- JavaScript syntax passes node --check
+- Official Webull SDK 3.1.3 installed and interfaces inspected
+
+BROWSER CHECKS:
+- Chromium headless, desktop 1440px and mobile 390px
+- Dashboard loaded
+- Replay started, advanced candles, and paused
+- Comparison produced all three strategy rows
+- Configuration saved
+- Mobile layout had no horizontal overflow
+- No browser JavaScript errors observed
+
+NOT VERIFIED:
+- Authenticated Webull account connectivity and actual sandbox fills
+- Your installed LM Studio model and its structured-output support
+- Windows execution, long-duration operation, or strategy profitability
+
+No real-money credentials or orders were used.
+Broker tests use injected mock responses, not an authenticated account.
