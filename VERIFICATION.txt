@@ -1,5 +1,12 @@
 CandlePilot verification
 
+CODEX-AGENT UPDATE: 46 automated tests passed, including the read-only
+production account-list preflight. Factory tests verify the explicit live
+host and isolated token directory using mock SDK clients. Keys are never
+used here; authenticated connectivity still requires a check on your PC.
+Windows CHECK_WEBULL_LIVE.bat was supplied but not executed in this Linux
+environment. The original dashboard verification is recorded below.
+
 AUTOMATED TESTS: 38 passed
 Command: python -m unittest discover -s tests -v
 Environment: Python 3.12, Linux. Windows launcher supplied, not executed here.

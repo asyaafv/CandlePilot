@@ -28,6 +28,37 @@ Each request is independent, uses a short system prompt, and allows up to 450 ou
 
 ## Connect Webull PAPER trading
 
+### Have a production key already? Verify it locally first
+
+On the `codex-agent` branch, run `install-webull.bat`, then double-click
+`CHECK_WEBULL_LIVE.bat`. Enter your production App Key and App Secret at the
+hidden prompts. They are not saved by the script. Approve a device/2FA request
+in Webull if requested. The SDK can cache an authentication token in ignored
+`conf/live/`; keep that directory private too.
+
+The check uses Webull's production endpoint only to list accessible account
+types. Account IDs are masked. It cannot place orders or transfer funds.
+Success establishes account-list access, not trading permissions or access to
+market data. Do not send keys or full account IDs in chat.
+
+For optional local persistence, copy `.env.live.example` to `.env.live` and
+fill its `WEBULL_LIVE_APP_KEY` and `WEBULL_LIVE_APP_SECRET` fields locally.
+The file is ignored by Git. Keep production credentials out of the original
+`.env`: that file is for the existing sandbox worker. CLI equivalent:
+
+```text
+python preflight.py --environment live --prompt
+```
+
+The agreed live requirement is $1,000 starting agent capital and a persistent
+$300 trailing loss trigger measured across the agent's assigned funds, after
+fees and marked open positions. Example: peak $1,100 -> trigger $800. This is
+an implementation requirement, not an active feature or guaranteed loss cap.
+Live execution remains disabled pending the live adapter and risk controls.
+My changes stay on `codex-agent`; Qwen's version should use a different branch.
+
+### Sandbox setup
+
 The optional adapter uses `webull-openapi-python-sdk==3.1.3` and hard-codes `api.sandbox.webull.com`. Do not enter live credentials. Use a dedicated **Individual Cash** sandbox account containing no unrelated positions or orders.
 
 1. Double-click **install-webull.bat** to install the official SDK and timezone data into a virtual environment. Internet access is needed. Close/restart CandlePilot afterward.
