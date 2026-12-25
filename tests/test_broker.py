@@ -1,6 +1,6 @@
 import pytest
 
-from src.broker.base import OrderState, is_forbidden_symbol
+from src.broker.base import OrderState, Position, is_forbidden_symbol
 from src.broker.paper import PaperBroker
 
 
@@ -62,16 +62,14 @@ def test_partial_fill_then_complete(tmp_path):
     assert b.positions["TEST"].qty == 5
 
 
-def test_cancel_pending(tmp_path):
-    b = broker(tmp_path, max_fill=0)
-    # max_fill=0 is degenerate; use explicit partial then cancel remainder
-    b2 = broker(tmp_path, cash=10_000)
-    b2.max_fill = 2
-    o = b2.submit("c1", "TEST", "BUY", 5, 100.0)
+def test_cancel_partial_then_keep_filled(tmp_path):
+    b = broker(tmp_path)
+    b.max_fill = 2
+    o = b.submit("c1", "TEST", "BUY", 5, 100.0)
     assert o.state is OrderState.PARTIALLY_FILLED
-    b2.cancel("c1")
-    assert b2.orders["c1"].state is OrderState.CANCELLED
-    assert b2.positions["TEST"].qty == 2        # partial fill kept
+    b.cancel("c1")
+    assert b.orders["c1"].state is OrderState.CANCELLED
+    assert b.positions["TEST"].qty == 2          # partial fill kept
 
 
 def test_market_closed_rejects(tmp_path):
@@ -95,7 +93,9 @@ def test_forbidden_symbol_detection():
     for s in ["BTC", "BTCUSD", "BTC-USD", "WBTC", "xbtc/usdt", "BITCOIN"]:
         assert is_forbidden_symbol(s), s
     assert not is_forbidden_symbol("SPY")
-    assert not is_forbidden_symbol("BTCX ETF") is False or True  # conservative ok
+    assert not is_forbidden_symbol("QQQ")
+    # conservative substring rule: anything containing BTC is blocked
+    assert is_forbidden_symbol("BTCX")
 
 
 def test_btc_order_rejected(tmp_path):
@@ -110,7 +110,6 @@ def test_btc_order_rejected(tmp_path):
 def test_liquidate_all_never_touches_btc(tmp_path):
     b = broker(tmp_path)
     # inject a BTC position as if it existed externally
-    from src.broker.base import Position
     b.positions["BTCUSD"] = Position("BTCUSD", qty=1.0, avg_cost=50_000.0)
     b.positions["TEST"] = Position("TEST", qty=5.0, avg_cost=100.0)
     b.liquidate_all({"BTCUSD": 50_000.0, "TEST": 100.0}, ts="t1")
@@ -124,7 +123,7 @@ def test_reconcile_mismatch_sets_fault(tmp_path):
     assert b.reconcile({"TEST": 5.0}) is True
     assert b.reconcile({"TEST": 7.0}) is False
     assert b.fault != ""
-    # fault blocks new entries but reconcile/monitoring continue
+    # fault blocks new entries but monitoring/reconcile continue
     o = b.submit("rc2", "TEST", "BUY", 1, 100.0)
     assert o.state is OrderState.REJECTED
 
