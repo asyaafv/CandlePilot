@@ -4,6 +4,30 @@ A local paper-trading agent built for Asya's Windows + LM Studio workflow. Inclu
 
 **This is a research prototype. It has no real-money mode. Neither the strategies nor model analysis have demonstrated a trading edge.** No account or deposit is required to use the built-in simulation.
 
+## Bitcoin is outside the agent's authority
+
+The user prohibits Bitcoin trading under all circumstances. `safety.py` now
+validates every submitted order at the broker boundary. BTC/XBT aliases,
+wrapped Bitcoin, nested Bitcoin underlyings, and Bitcoin quote/settlement
+currencies are blocked. A fixed positive allowlist (currently SPY, QQQ, IWM)
+also rejects unrecognized products, including Bitcoin-linked funds whose
+tickers do not contain BTC. Dashboard settings and model output cannot disable
+this policy. A mixed batch containing any prohibited order is rejected before
+any broker submission.
+
+Existing Bitcoin must never be sold, converted, transferred, pledged, or used
+to finance the agent, including during a stop or liquidation. It is excluded
+from the intended $1,000 agent allocation and performance/trailing-loss inputs.
+The `agent_owned_positions` helper rejects any attempted assignment of Bitcoin
+to the agent's managed inventory; ownership must come from reconciled fills.
+The current worker still supports only a dedicated ETF sandbox account and
+does not access or manage your crypto holdings. Live crypto execution and
+agent-owned accounting are not implemented by this update.
+
+This protection applies to **codex-agent**. Independent Qwen code or another
+application is not controlled by this guard. Apply the same explicit Bitcoin
+prohibition to that version before allowing it to access your accounts.
+
 ## Start on Windows
 
 1. Install Python from https://www.python.org/downloads/windows/ if needed. Python 3.12 is recommended for the optional SDK dependencies; the simulator requires 3.11 or newer. Enable the Python launcher / PATH option during installation.

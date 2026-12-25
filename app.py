@@ -17,6 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from core import Bar, Limits, Simulation, STRATEGIES, compare, metrics, read_csv, sample_bars, signal
 from model import LocalModel
 from store import Store
+from safety import assert_instrument_allowed
 
 ROOT = Path(__file__).resolve().parent
 
@@ -78,6 +79,7 @@ class Agent:
             if mode not in ('demo','webull') or strategy not in STRATEGIES:
                 raise ValueError('Invalid mode or strategy')
             symbol=str(body.get('symbol','SPY')).upper()
+            assert_instrument_allowed(symbol, 'EQUITY')
             if symbol not in ('SPY','QQQ','IWM'):
                 raise ValueError('This version supports SPY, QQQ, and IWM only')
             limits=Limits(**body.get('limits',self.config['limits']))

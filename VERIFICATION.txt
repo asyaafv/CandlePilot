@@ -1,5 +1,11 @@
 CandlePilot verification
 
+BITCOIN POLICY UPDATE: 55 automated tests passed. Additional tests cover
+Bitcoin/XBT aliases, wrapped Bitcoin, Unicode normalization, unknown funds,
+nested underlyings and settlement currencies, rejection of mixed batches,
+pre-existing Bitcoin exclusion, and the broker submission boundary.
+This update does not add live trading or activate the $300 trailing policy.
+
 CODEX-AGENT UPDATE: 46 automated tests passed, including the read-only
 production account-list preflight. Factory tests verify the explicit live
 host and isolated token directory using mock SDK clients. Keys are never
