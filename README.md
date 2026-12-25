@@ -175,3 +175,47 @@ Start/Pause controls still operate paper trading. Software tests use mocks;
 actual live market-data permissions, fractional-share agreement, crypto cash
 funding, and order previews must be checked locally. No real orders were placed
 while developing this update.
+
+## Minute-by-minute analysis and research
+
+Double-click **START_RESEARCH.bat** after installing the Webull SDK and starting
+LM Studio. This opens a separate **read-only** monitor using your production
+market-data access. It polls completed one-minute candles for SPY/QQQ/IWM and,
+when a crypto account is available, ETHUSD/SOLUSD. It prints one analysis per new
+candle; API and model latency mean this is not guaranteed to run on the exact
+minute. Stop this research window with Ctrl+C. It does not stop the live runner.
+
+Analysis includes bullish/bearish engulfing, doji, hammer/star-shaped candles,
+inside bars, SMA10/30, simple-average RSI14/ATR14, relative volume and prior
+20-bar highs/lows. Shape labels need context and are not probabilities of profit.
+The live model's existing entry veto now receives these compact observations;
+its fixed trend trigger and execution/risk rules still control orders.
+
+Research can retrieve up to six recent, dated Federal Reserve press-release
+headlines (past seven days), refreshed at most every 15 minutes in the monitor.
+Source: https://www.federalreserve.gov/feeds/feeds.htm . This is limited macro
+coverage, not comprehensive equity/crypto news, web search, or full-article
+analysis. Missing/unavailable news is explicitly unknown. News and model ideas
+are research-only; they do not change live settings or block risk exits.
+
+For historical research, run:
+
+```text
+.venv\Scripts\python.exe research_agent.py --csv candles.csv --model
+```
+
+This compares the existing trend, breakout and engulfing rules with a fixed
+70/30 chronological split, costs and sample-size warnings. The generic
+whole-share $10,000 simulator does not reproduce the live $100 fractional
+execution ledger. Current headlines are never historical backtest inputs.
+Repeated viewing/tuning consumes a holdout; reserve a new unseen period and
+forward paper-test before deciding whether to enable a proposed rule.
+
+In the dashboard's **Model research** tab, pause the paper runner, optionally
+run a strategy comparison, and click **Ask local model**. It now includes the
+candle observations visible at the replay cursor, optional fetched headlines,
+and experiment proposals with entry/exit/timeframe/falsification criteria.
+Current news is not evidence of what was knowable at a historical replay date.
+The model's strategy proposals are text hypotheses: it cannot install code,
+change live rules, increase limits or submit orders. Requests remain stateless.
+Bitcoin exclusion and the $100 / $40 policy remain enforced in live code.

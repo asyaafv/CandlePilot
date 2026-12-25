@@ -17,6 +17,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from core import Bar, Limits, Simulation, STRATEGIES, compare, metrics, read_csv, sample_bars, signal
 from model import LocalModel
+from analysis_tools import analyze_candles
+from news_research import fetch_news
 from store import Store
 from safety import assert_instrument_allowed
 
@@ -173,13 +175,20 @@ class Agent:
             if name=='research':
                 excerpt=str(body.get('excerpt',''))[:6000]
                 context={'strategies':STRATEGIES,'dataset':self.source,
-                         'source_excerpt':excerpt,'source_url':str(body.get('url',''))[:500]}
+                         'source_excerpt':excerpt,'source_url':str(body.get('url',''))[:500],
+                         'candle_analysis':analyze_candles(self.bars[:self.cursor]) if self.cursor>=30 else None}
                 if self.lab:
                     context['evaluation']={k:{a:b for a,b in v['evaluation'].items() if a not in ('curve','trades')} for k,v in self.lab['results'].items()}
+                if body.get('fetch_news') is True:
+                    context['news']=fetch_news()
                 self.research=LocalModel().research(context)
+                self.research['data_as_of']=context['candle_analysis']['as_of'] if context['candle_analysis'] else 'Warming up'
+                self.research['candle_observations']=json.dumps(context['candle_analysis'],ensure_ascii=False)
+                if 'news' in context:
+                    self.research['news_sources']=json.dumps(context['news'],ensure_ascii=False)
                 self.store.set('research',self.research)
                 self.store.log('research',{'result':self.research,'supplied_url':context['source_url'],
-                                           'note':'Model has no web access; excerpt is user supplied.'})
+                                           'note':'Model has no direct web access. Fetched headlines are dated; proposals cannot change live rules.'})
                 return {'message':'Local model analysis complete'}
             if name=='webull_check':
                 from webull_bridge import WebullPaper
