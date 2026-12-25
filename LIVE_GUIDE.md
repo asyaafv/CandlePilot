@@ -43,7 +43,7 @@ losses beyond a trigger. $40 is 40% of the assigned starting capital.
 5. Use `CHECK_LIVE_READY.bat`. It prompts privately for missing production App Key
    and App Secret, checks cash and market data, and requests **order previews**.
    It does not place/cancel orders. Approve any SDK device/2FA request in Webull.
-6. Read the report. At least one eligible instrument and the model must pass.
+6. Read the report. At least one eligible instrument and the model plus news/report evidence must pass.
    Stock checks need regular market hours, non-display API market data access,
    and Webull's fractional trading agreement. Crypto needs a funded account and
    current ETHUSD/SOLUSD data. A previous account-list success is not enough.
@@ -128,3 +128,48 @@ python -m unittest discover -s tests -v
 
 The browser dashboard can show a read-only live summary from this same folder.
 Its paper Start/Pause buttons do not start/stop the separate live process.
+
+## Required source evidence for new buys
+
+This update changes live entry readiness. Run **CHECK_EVIDENCE.bat** before
+**CHECK_LIVE_READY.bat**. The first checks public sources only; neither places
+orders. Do not start a second live copy or reset `data/live.sqlite3` to update.
+
+Each new buy must have fresh, relevant ticker news plus a fetched primary report:
+
+| Assets | News | Primary report context |
+| --- | --- | --- |
+| SPY / QQQ / IWM | Ticker-scoped Yahoo Finance RSS headline/summary | Federal Reserve macro report excerpt, published within 60 days |
+| ETHUSD | ETH-USD headline/summary | Ethereum Foundation update excerpt, published within 90 days |
+| SOLUSD | SOL-USD headline/summary | Current Solana operational-status snapshot, with last change date preserved |
+
+News must be published within 72 hours. Every required source must have been
+retrieved within 20 minutes, with no future timestamps. Background refreshes
+run about every five minutes; publication dates are never renewed by fetching
+again. Yahoo RSS is a public, unofficial feed and may lag, change or refuse
+requests. Missing/stale data means no new buy, not "no bad news". Coverage is
+limited; reports are context, not price forecasts. SEC filing links are optional
+issuer/fund metadata and never satisfy the read-report requirement. To request
+SEC metadata, set `SEC_USER_AGENT=Your Name your-real-email@your-domain.com` in
+local `.env`. The contact identity is sent only to SEC in request headers, not
+in model prompts, news requests or audit logs. No SEC key is needed.
+
+The model receives compact excerpts, source IDs and timestamps alongside Webull
+candles and a current quote. It must cite actual supplied news and report IDs.
+Before submission code rechecks freshness and the cached source snapshot; any
+missing, invented, changed or stale evidence blocks the buy. This checks source
+provenance and coverage, not whether the reasoning is correct or profitable.
+The strategy remains fixed SMA10/30; sources can inform the model's veto but
+cannot expand the universe, change the budget or install a new strategy.
+
+Evidence fetching runs in a separate background thread and does not share broker
+credentials. Existing-position monitoring, cancellation and risk exits do not
+wait for news, reports or model availability. Sources never authorize Bitcoin.
+Each reviewed entry retains its excerpts, URLs, dates, source hashes, model
+citations and market-data timestamps in the live audit journal. Submitted buys
+also bind that snapshot to their client order ID. The read-only live dashboard
+shows the latest reviewed evidence; research can continue separately.
+
+All source parsing, failure handling and trading tests are offline fixtures.
+Run the checks on your PC to establish actual feed, Webull and model availability.
+No real orders were submitted during development.
