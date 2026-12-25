@@ -18,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from core import Bar, Limits, Simulation, STRATEGIES, compare, metrics, read_csv, sample_bars, signal
 from model import LocalModel
 from analysis_tools import analyze_candles
-from news_research import fetch_news
+from evidence import Collector
 from store import Store
 from safety import assert_instrument_allowed
 
@@ -65,9 +65,11 @@ class Agent:
         try:
             with sqlite3.connect('file:'+path.as_posix()+'?mode=ro',uri=True,timeout=1) as db:
                 row=db.execute('SELECT value FROM kv WHERE key=?',('codex-live-v1',)).fetchone()
+                audit=db.execute("SELECT time,payload FROM events WHERE kind='live_review_evidence' ORDER BY id DESC LIMIT 1").fetchone()
             if not row:return None
             s=json.loads(row[0])
-            return dict(capital=s['capital'],trailing_loss=s['trail'],equity=s['equity'],peak=s['peak'],
+            return dict(latest_evidence_review={'reviewed_at':audit[0],**json.loads(audit[1])} if audit else None,
+                        capital=s['capital'],trailing_loss=s['trail'],equity=s['equity'],peak=s['peak'],
                         trigger=str(float(s['peak'])-float(s['trail'])),halted=s['halted'],
                         last_monitor_check=s.get('last_seen','Not running / readiness check only'),
                         positions={symbol:p['qty'] for symbol,p in s['positions'].items() if float(p['qty'])>0},
@@ -180,15 +182,15 @@ class Agent:
                 if self.lab:
                     context['evaluation']={k:{a:b for a,b in v['evaluation'].items() if a not in ('curve','trades')} for k,v in self.lab['results'].items()}
                 if body.get('fetch_news') is True:
-                    context['news']=fetch_news()
+                    context['evidence']=Collector().collect(self.config['symbol'])
                 self.research=LocalModel().research(context)
                 self.research['data_as_of']=context['candle_analysis']['as_of'] if context['candle_analysis'] else 'Warming up'
                 self.research['candle_observations']=json.dumps(context['candle_analysis'],ensure_ascii=False)
-                if 'news' in context:
-                    self.research['news_sources']=json.dumps(context['news'],ensure_ascii=False)
+                if 'evidence' in context:
+                    self.research['news_and_report_sources']=json.dumps(context['evidence'],ensure_ascii=False)
                 self.store.set('research',self.research)
                 self.store.log('research',{'result':self.research,'supplied_url':context['source_url'],
-                                           'note':'Model has no direct web access. Fetched headlines are dated; proposals cannot change live rules.'})
+                                           'note':'Fetched source evidence is current context, not input to historical backtests; proposals cannot change live rules.'})
                 return {'message':'Local model analysis complete'}
             if name=='webull_check':
                 from webull_bridge import WebullPaper

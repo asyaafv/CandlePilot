@@ -46,7 +46,7 @@ No packages are needed for the dashboard, simulation, CSV import, backtesting, o
 4. Use **Model research** to analyze the three strategy hypotheses and comparison results. Optionally paste a source excerpt and URL.
 5. To add the model to trading decisions, pause the agent, enable **Require LM Studio review before each entry**, save, and restart the agent.
 
-Each request is independent, uses a short system prompt, and allows up to 450 output tokens. Entry review includes only 12 candles. There is no growing LM Studio chat. If the model does not support structured JSON, is unavailable, times out, or returns invalid data, entries are blocked. The model never sizes orders or blocks exits.
+Each request is independent, uses a short system prompt, and allows up to 450 output tokens. Entry review includes 12 candles plus compact indicators. Live review also requires fetched news/report evidence and source citations. There is no growing LM Studio chat. If the model does not support structured JSON, is unavailable, times out, or returns invalid data, entries are blocked. The model never sizes orders or blocks exits.
 
 **Research scope:** the model can explain rules, analyze experiment summaries, and propose further tests. This version does not give it a search engine, web browser, arbitrary code execution, or automatic strategy deployment. Source excerpts are user supplied; the app does not verify their provenance. Research output cannot modify the trading engine. This prevents a plausible model narrative from silently becoming executable trading code.
 
@@ -191,12 +191,29 @@ inside bars, SMA10/30, simple-average RSI14/ATR14, relative volume and prior
 The live model's existing entry veto now receives these compact observations;
 its fixed trend trigger and execution/risk rules still control orders.
 
-Research can retrieve up to six recent, dated Federal Reserve press-release
-headlines (past seven days), refreshed at most every 15 minutes in the monitor.
-Source: https://www.federalreserve.gov/feeds/feeds.htm . This is limited macro
-coverage, not comprehensive equity/crypto news, web search, or full-article
-analysis. Missing/unavailable news is explicitly unknown. News and model ideas
-are research-only; they do not change live settings or block risk exits.
+Research now uses the same evidence collector as live entry review: ticker-scoped
+Yahoo Finance RSS headlines/summaries and a fetched official report. ETFs use
+Federal Reserve macro reports, ETH uses official Ethereum Foundation updates,
+and SOL uses its official operational-status snapshot. These have different
+scopes: none is a substitute for corporate earnings or independent valuation.
+Optional SEC issuer/fund filing links are explicitly metadata only, not read
+reports. Headlines are leads, not independently verified article bodies.
+
+Double-click **CHECK_EVIDENCE.bat** to inspect source URLs, publication/retrieval
+times, excerpts, missing-data errors and coverage without a brokerage connection.
+Sources refresh in the background about every five minutes. New live buys need
+news no older than 72 hours and evidence fetched within 20 minutes. Report
+publication limits are 60 days for ETF macro context and 90 days for ETH project
+updates; SOL's current status snapshot preserves the last change date separately.
+Failure or missing relevant news blocks new buys. News never blocks owned exits.
+
+The model must cite a supplied news ID and report ID. Code rejects missing,
+made-up, stale, cross-symbol or changed evidence at submission. Citations show
+what informed a decision; they cannot guarantee the model interpreted it
+correctly. Review snapshots and each submitted buy's source evidence are saved
+in the existing live audit journal, including source content hashes and Webull
+candle/quote timestamps. The dashboard's read-only live summary shows the latest
+review evidence. No broker credentials are sent to news sites or the model.
 
 For historical research, run:
 
@@ -213,9 +230,9 @@ forward paper-test before deciding whether to enable a proposed rule.
 
 In the dashboard's **Model research** tab, pause the paper runner, optionally
 run a strategy comparison, and click **Ask local model**. It now includes the
-candle observations visible at the replay cursor, optional fetched headlines,
+candle observations visible at the replay cursor, optional fetched news/report evidence,
 and experiment proposals with entry/exit/timeframe/falsification criteria.
 Current news is not evidence of what was knowable at a historical replay date.
-The model's strategy proposals are text hypotheses: it cannot install code,
+The model's strategy proposals remain text hypotheses: it cannot install code,
 change live rules, increase limits or submit orders. Requests remain stateless.
 Bitcoin exclusion and the $100 / $40 policy remain enforced in live code.

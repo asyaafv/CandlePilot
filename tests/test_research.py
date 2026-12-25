@@ -64,13 +64,15 @@ class ResearchTests(unittest.TestCase):
         self.assertTrue(all('model_status' in r for r in rows))
         self.assertEqual(monitor.cycle(),[])
 
-    def test_news_is_cached_across_watch_cycles(self):
-        source=Mock(accounts={})
-        with patch('research_agent.fetch_news',return_value={'status':'ok','items':[]}) as fetch:
-            with patch('research_agent.time.monotonic',return_value=1000):
-                monitor=ResearchMonitor(source,news=True)
-                monitor.cycle();monitor.cycle()
-            self.assertEqual(fetch.call_count,1)
+    def test_watch_reads_evidence_snapshots_without_network(self):
+        from evidence_fixtures import StaticEvidence
+        class Source:
+            accounts={'EQUITY':'ignored'}
+            def bars(self,symbol):return sample_bars(80)
+        monitor=ResearchMonitor(Source(),news=True,evidence=StaticEvidence())
+        rows=monitor.cycle()
+        self.assertTrue(all('Fresh news' in row['evidence_status'] for row in rows))
+        self.assertEqual(monitor.cycle(),[])
 
     def test_review_receives_analysis_but_remains_veto_only(self):
         model=LocalModel()
