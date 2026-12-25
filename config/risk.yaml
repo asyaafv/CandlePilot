@@ -6,5 +6,10 @@ limits:
   min_order_usd: 2.00
   allow_short: false
 
+# ABSOLUTE EXCLUSION — never buy, sell, convert, transfer, or liquidate.
+# Applies even during emergency shutdowns. Enforced in code
+# (src/broker/base.py: is_forbidden_symbol) as defense in depth.
+forbidden_symbols: [BTC, BTCUSD, BTC-USD, WBTC, CBTC]
+
 starting_balance: 10000
 symbols: [SPY, QQQ, AAPL, MSFT, NVDA]
