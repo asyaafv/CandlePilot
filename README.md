@@ -2,7 +2,31 @@
 
 A local paper-trading agent built for Asya's Windows + LM Studio workflow. Includes a browser dashboard, deterministic strategies, replay, a strategy comparison lab, a local-model research assistant, and an official-SDK Webull sandbox adapter.
 
-**This is a research prototype. It has no real-money mode. Neither the strategies nor model analysis have demonstrated a trading edge.** No account or deposit is required to use the built-in simulation.
+**This branch now includes a separate production runner capable of real orders.** The browser dashboard defaults to paper trading. Read [LIVE_GUIDE.md](LIVE_GUIDE.md) before using the live runner. No strategy profitability has been established. The built-in simulation still needs no deposit.
+
+## Bitcoin is outside the agent's authority
+
+The user prohibits Bitcoin trading under all circumstances. `safety.py` now
+validates every submitted order at the broker boundary. BTC/XBT aliases,
+wrapped Bitcoin, nested Bitcoin underlyings, and Bitcoin quote/settlement
+currencies are blocked. A fixed positive allowlist (SPY, QQQ, IWM, plus spot ETHUSD/SOLUSD)
+also rejects unrecognized products, including Bitcoin-linked funds whose
+tickers do not contain BTC. Dashboard settings and model output cannot disable
+this policy. A mixed batch containing any prohibited order is rejected before
+any broker submission.
+
+Existing Bitcoin must never be sold, converted, transferred, pledged, or used
+to finance the agent, including during a stop or liquidation. It is excluded
+from the current $100 agent allocation and performance/trailing-loss inputs.
+The `agent_owned_positions` helper rejects any attempted assignment of Bitcoin
+to the agent's managed inventory; ownership must come from reconciled fills.
+The old paper worker still uses a dedicated ETF sandbox account. The separate
+live runner supports approved fractional ETFs and spot ETHUSD/SOLUSD only.
+Existing Bitcoin is ignored before position quantities/prices are parsed.
+
+This protection applies to **codex-agent**. Independent Qwen code or another
+application is not controlled by this guard. Apply the same explicit Bitcoin
+prohibition to that version before allowing it to access your accounts.
 
 ## Start on Windows
 
@@ -27,6 +51,36 @@ Each request is independent, uses a short system prompt, and allows up to 450 ou
 **Research scope:** the model can explain rules, analyze experiment summaries, and propose further tests. This version does not give it a search engine, web browser, arbitrary code execution, or automatic strategy deployment. Source excerpts are user supplied; the app does not verify their provenance. Research output cannot modify the trading engine. This prevents a plausible model narrative from silently becoming executable trading code.
 
 ## Connect Webull PAPER trading
+
+### Have a production key already? Verify it locally first
+
+On the `codex-agent` branch, run `install-webull.bat`, then double-click
+`CHECK_WEBULL_LIVE.bat`. Enter your production App Key and App Secret at the
+hidden prompts. They are not saved by the script. Approve a device/2FA request
+in Webull if requested. The SDK can cache an authentication token in ignored
+`conf/live/`; keep that directory private too.
+
+The check uses Webull's production endpoint only to list accessible account
+types. Account IDs are masked. It cannot place orders or transfer funds.
+Success establishes account-list access, not trading permissions or access to
+market data. Do not send keys or full account IDs in chat.
+
+For optional local persistence, copy `.env.live.example` to `.env.live` and
+fill its `WEBULL_LIVE_APP_KEY` and `WEBULL_LIVE_APP_SECRET` fields locally.
+The file is ignored by Git. Keep production credentials out of the original
+`.env`: that file is for the existing sandbox worker. CLI equivalent:
+
+```text
+python preflight.py --environment live --prompt
+```
+
+The current live policy replaces the previous $1,000 / $300 plan: the user
+authorizes $100 out of their $200 account, with a persistent $40 trailing
+shutdown trigger. Example: peak $120 -> trigger $80. This is implemented in
+the separate live runner; it is not a guaranteed balance floor. See LIVE_GUIDE.md.
+My changes stay on `codex-agent`; Qwen's version should use a different branch.
+
+### Sandbox setup
 
 The optional adapter uses `webull-openapi-python-sdk==3.1.3` and hard-codes `api.sandbox.webull.com`. Do not enter live credentials. Use a dedicated **Individual Cash** sandbox account containing no unrelated positions or orders.
 
@@ -113,6 +167,11 @@ Tests cover look-ahead timing, deterministic signals, cost assumptions, gaps/sto
 - https://github.com/webull-inc/webull-openapi-python-sdk
 - https://lmstudio.ai/docs/developer/openai-compat/structured-output
 
-## What remains before any real-money implementation
+## Production runner and limits
 
-This project intentionally contains no live-money switch. A separate implementation and review would need exchange calendars/halts, streaming quotes and order events, broker-hosted protection, robust cancellation/replacement policies, cash-settlement and instrument checks, alert delivery, broader failure recovery, and independently evaluated forward results. Local model fluency and paper profits are not sufficient grounds to authorize live trading.
+See [LIVE_GUIDE.md](LIVE_GUIDE.md) for the implemented $100 / $40 production
+path, readiness checks, launch/stop commands, and limitations. The old browser
+Start/Pause controls still operate paper trading. Software tests use mocks;
+actual live market-data permissions, fractional-share agreement, crypto cash
+funding, and order previews must be checked locally. No real orders were placed
+while developing this update.

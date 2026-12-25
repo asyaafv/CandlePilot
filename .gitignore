@@ -1,7 +1,12 @@
 .env
+.env.*
+!.env.example
+!.env.live.example
 .venv/
 __pycache__/
 *.pyc
 data/*.sqlite3*
 conf/
 *.log
+data/live.lock
+data/LIVE_STOP

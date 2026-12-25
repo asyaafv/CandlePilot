@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from core import Bar, Limits, signal, timestamp, validate_bars
 from model import LocalModel
+from safety import assert_instrument_allowed, guarded_place_orders
 
 SANDBOX = 'api.sandbox.webull.com'
 UTC=timezone.utc
@@ -149,6 +150,7 @@ class WebullPaper:
             self.store.log('reconciled',{'client_order_id':oid})
 
     def submit(self, side, qty, price, bar_time, reason):
+        assert_instrument_allowed(self.symbol, 'EQUITY')
         if self.stop.is_set():
             return {'action':'paused','reason':'Submission paused'}
         if side not in ('buy','sell') or self.symbol not in ('SPY','QQQ','IWM') or type(qty) is not int or qty<=0 or not math.isfinite(price) or price<=0:
@@ -165,7 +167,7 @@ class WebullPaper:
             self.store.finish(oid,'not_sent')
             return {'action':'paused','reason':'Submission paused'}
         try:
-            response=response_json(self.trade.order_v3.place_order(self.account,[order]))
+            response=response_json(guarded_place_orders(self.trade.order_v3,self.account,[order]))
             if not isinstance(response,dict) or response.get('client_order_id')!=oid or not response.get('order_id'):
                 raise ValueError('Unrecognized order acknowledgement')
         except Exception:
