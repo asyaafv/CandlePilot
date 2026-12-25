@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import sqlite3
 import threading
 import time
 import webbrowser
@@ -50,11 +51,27 @@ class Agent:
         self.last={'action':'hold','reason':'Ready. Start a replay or configure Webull sandbox.'}
         self.lab=self.store.get('lab')
         self.research=self.store.get('research')
-        self.store.log('startup',{'message':'Agent starts paused; no real-money execution exists.'})
+        self.store.log('startup',{'message':'Paper dashboard starts paused. The live runner is a separate process.'})
 
     def save_sim(self):
         self.store.set('simulation',self.sim.s)
         self.store.set('cursor',self.cursor)
+
+    def live_summary(self):
+        path=ROOT/'data'/'live.sqlite3'
+        if not path.exists():return None
+        try:
+            with sqlite3.connect('file:'+path.as_posix()+'?mode=ro',uri=True,timeout=1) as db:
+                row=db.execute('SELECT value FROM kv WHERE key=?',('codex-live-v1',)).fetchone()
+            if not row:return None
+            s=json.loads(row[0])
+            return dict(capital=s['capital'],trailing_loss=s['trail'],equity=s['equity'],peak=s['peak'],
+                        trigger=str(float(s['peak'])-float(s['trail'])),halted=s['halted'],
+                        last_monitor_check=s.get('last_seen','Not running / readiness check only'),
+                        positions={symbol:p['qty'] for symbol,p in s['positions'].items() if float(p['qty'])>0},
+                        note='Live runner is separate. Paper Start/Pause buttons do not control it. Use STOP_LIVE.bat.')
+        except Exception:
+            return dict(note='Live status is temporarily unavailable; check the live runner console.')
 
     def snapshot(self):
         with self.lock:
@@ -63,7 +80,7 @@ class Agent:
                         metrics=metrics(self.sim),simulation=self.sim.s,
                         bars=[asdict(b) for b in self.bars[max(0,self.cursor-100):self.cursor]],
                         last=self.last,strategies=STRATEGIES,events=self.store.events(),
-                        lab=self.lab,research=self.research,
+                        lab=self.lab,research=self.research,live=self.live_summary(),
                         webull=self.store.get('webull_snapshot'),
                         credentials_present=bool(os.getenv('WEBULL_APP_KEY') and os.getenv('WEBULL_APP_SECRET')))
 

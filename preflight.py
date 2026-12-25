@@ -118,7 +118,7 @@ def main(argv=None):
     for account in summaries:
         print(f"  {account['account_class']} | {account['account_type']} | {account['account_id']}")
     print('This verifies account-list access only, not trading permissions, market data, buying power, or profitability.')
-    print('CandlePilot remains paper-only. The $300 trailing live-risk policy is not activated.')
+    print('This check does not start trading. The separate live runner uses $100 capital / $40 trailing; see LIVE_GUIDE.md.')
     return 0
 
 

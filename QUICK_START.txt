@@ -24,6 +24,11 @@ Only a dedicated Individual Cash SANDBOX account is supported.
 
 Pause stops future submissions; it does not cancel orders or close positions.
 Use Webull to manage working orders and positions when the agent is paused.
-The agent has no real-money mode and no automatic web-search tool.
+The regular START.bat dashboard is for paper trading.
+For the separate REAL order runner: read LIVE_GUIDE.md, run CHECK_LIVE_READY.bat,
+then START_LIVE.bat only when you intend real automatic orders. The fixed live
+policy is $100 capital, $40 trailing shutdown, Bitcoin blocked.
+STOP_LIVE.bat requests owned-position exits while the live runner remains open.
+The model has no automatic web-search tool.
 
-Full source code, 38 automated tests, and detailed limitations are included.
+Full source code, automated tests, and detailed limitations are included.

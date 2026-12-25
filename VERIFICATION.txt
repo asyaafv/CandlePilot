@@ -1,5 +1,19 @@
 CandlePilot verification
 
+LIVE RUNNER UPDATE: 94 offline automated tests passed. New coverage includes
+$100 isolated capital, the $40 persistent trailing trigger, partial/duplicate
+fills, wire-payload spend validation, account binding, capped fractional/spot
+orders, model failure, stale quotes, existing holdings/BTC exclusion, owned-only
+stop exits, unknown submissions, old-order cancellation, same-folder process
+locking, and a complete mocked entry/fill/peak/drawdown/exit/restart sequence.
+JavaScript syntax and Python compilation pass. The new live-status panel was
+browser-checked at desktop and mobile widths with no JavaScript errors.
+Authenticated live data, preview
+permissions, actual executions, and Windows launchers remain locally unverified.
+No real credentials or orders were used in this workspace. Historical reports
+from earlier paper-only revisions follow.
+
+
 BITCOIN POLICY UPDATE: 55 automated tests passed. Additional tests cover
 Bitcoin/XBT aliases, wrapped Bitcoin, Unicode normalization, unknown funds,
 nested underlyings and settlement currencies, rejection of mixed batches,

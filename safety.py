@@ -11,7 +11,8 @@ import unicodedata
 
 # A positive allowlist also excludes unknown Bitcoin funds and derivatives,
 # rather than depending on an inevitably incomplete list of Bitcoin tickers.
-APPROVED_INSTRUMENTS = frozenset({('EQUITY', 'SPY'), ('EQUITY', 'QQQ'), ('EQUITY', 'IWM')})
+APPROVED_INSTRUMENTS = frozenset({('EQUITY', 'SPY'), ('EQUITY', 'QQQ'), ('EQUITY', 'IWM'),
+                                  ('CRYPTO', 'ETHUSD'), ('CRYPTO', 'SOLUSD')})
 ASSET_FIELDS = frozenset({
     'symbol', 'ticker', 'underlying_symbol', 'underlying', 'base_currency',
     'quote_currency', 'settlement_currency', 'settlement_asset', 'base_asset', 'quote_asset', 'asset', 'coin',

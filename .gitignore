@@ -8,3 +8,5 @@ __pycache__/
 data/*.sqlite3*
 conf/
 *.log
+data/live.lock
+data/LIVE_STOP
