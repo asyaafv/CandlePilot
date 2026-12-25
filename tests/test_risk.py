@@ -15,10 +15,13 @@ def test_position_limit():
 
 def test_exposure_limit_includes_open_orders():
     e = make_engine()
-    for s in "ABCDE":
-        e.reserve(f"id-{s}", s, 500)           # 2500 reserved
-    assert not e.can_enter("F", 2_600).ok      # 2500 + 2600 > 50%
-    assert e.can_enter("F", 2_400).ok
+    for s in "ABCDEFGHI":
+        e.reserve(f"ex-{s}", s, 500)           # 4500 reserved
+    e.reserve("ex-extra", "EXTRA", 100)        # total 4600
+    # position limit (5% = 500) is not the binding constraint here:
+    d = e.can_enter("J", 500)                  # 4600 + 500 = 5100 > 5000
+    assert not d.ok and "exposure" in d.reason
+    assert e.can_enter("J", 400).ok            # 4600 + 400 = 5000, exactly at cap
 
 
 def test_duplicate_rejected_before_and_after_submission():

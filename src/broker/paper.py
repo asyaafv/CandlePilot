@@ -97,11 +97,14 @@ class PaperBroker:
             return self._reject(client_order_id, symbol, side, qty,
                                 "insufficient cash", ts)
 
+        # Register the order with its FULL qty before any fill is applied,
+        # so partial fills record qty correctly and can be completed later.
+        order = Order(client_order_id, symbol, side, qty,
+                      OrderState.PENDING, created_ts=ts)
+        self.orders[client_order_id] = order
         fill_qty = qty if self.max_fill is None else min(qty, self.max_fill)
         price = self._fill_price(reference_price, side)
         self._apply_fill(client_order_id, symbol, side, fill_qty, price)
-
-        order = self.orders[client_order_id]
         order.state = (OrderState.FILLED if fill_qty >= qty
                        else OrderState.PARTIALLY_FILLED)
         self._persist()
@@ -149,6 +152,10 @@ class PaperBroker:
         if order.state is not OrderState.PARTIALLY_FILLED:
             return order
         remaining = order.qty - order.filled_qty
+        if remaining <= 1e-12:
+            order.state = OrderState.FILLED
+            self._persist()
+            return order
         price = self._fill_price(reference_price, order.side)
         self._apply_fill(client_order_id, order.symbol, order.side,
                          remaining, price)
