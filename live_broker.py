@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 
@@ -58,6 +59,8 @@ def parse_quote(payload,symbol,now=None):
 class WebullLive:
     def __init__(self,trade,data):
         self.trade,self.data=trade,data
+        self.last_cash_diagnostics={}
+        self._last_balance_request=0
         rows=response(trade.account_v2.get_account_list())
         if not isinstance(rows,list):raise LiveError('Unknown account-list response')
         cash=[a for a in rows if a.get('account_class')=='INDIVIDUAL_CASH' and a.get('account_type')=='CASH']
@@ -115,17 +118,57 @@ class WebullLive:
                 result[symbol]=result.get(symbol,Decimal(0))+qty
         return result
 
-    def cash(self,kind):
+    def _usd_cash_row(self,kind):
+        if kind not in ('EQUITY','CRYPTO') or kind not in self.accounts:
+            raise LiveError('Requested cash account is unavailable')
+        # This endpoint permits two requests per two seconds. Space reads rather
+        # than retrying silently or retaining a stale balance across submissions.
+        wait=1.05-(time.monotonic()-self._last_balance_request)
+        if wait>0:time.sleep(wait)
+        self._last_balance_request=time.monotonic()
         raw=response(self.trade.account_v2.get_account_balance(self.accounts[kind]))
         if not isinstance(raw,dict):raise LiveError('Unknown balance response')
-        rows=[a for a in raw.get('account_currency_assets',[]) if a.get('currency')=='USD']
+        assets=raw.get('account_currency_assets')
+        if not isinstance(assets,list):raise LiveError('USD spendable-cash ledger unavailable')
+        rows=[a for a in assets if isinstance(a,dict) and a.get('currency')=='USD']
         if len(rows)!=1:raise LiveError('USD spendable-cash ledger unavailable')
-        a=rows[0]
+        return rows[0]
+
+    def cash(self,kind):
+        self.last_cash_diagnostics.pop(kind,None)
+        a=self._usd_cash_row(kind)
+        cash,bp=dec(a['cash_balance']),dec(a['buying_power'])
+        details=dict(currency='USD',reported_cash_balance=str(cash),reported_buying_power=str(bp))
         if kind=='EQUITY':
-            return max(Decimal(0),min(dec(a['cash_balance']),dec(a['settled_cash']),dec(a['buying_power'])))
-        # Do not assume crypto shares brokerage cash. Use only cash reported
-        # for this crypto account. Zero means fund/link it and verify separately.
-        return max(Decimal(0),min(dec(a['cash_balance']),dec(a['buying_power'])))
+            settled=dec(a['settled_cash'])
+            available=max(Decimal(0),min(cash,settled,bp))
+            details.update(method='settled_brokerage_cash',reported_settled_cash=str(settled))
+        elif cash<0 or bp<=0:
+            available=Decimal(0)
+            details.update(method='no_positive_crypto_cash_buying_power',
+                           note='API reports no usable amount. App buying power and API access may differ; linkage is not inferred from cash alone.')
+        elif cash>0:
+            available=max(Decimal(0),min(cash,bp))
+            details.update(method='separate_crypto_cash')
+        else:
+            # Webull documents zero crypto cash with linked buying power.
+            # Positive BP for the CRYPTO account is necessary, but not enough:
+            # also cap it by real, settled USD in the verified CASH brokerage.
+            # Never use market value, net liquidation, BTC or margin balances.
+            shared=self._usd_cash_row('EQUITY')
+            broker_cash=dec(shared['cash_balance'])
+            broker_settled=dec(shared['settled_cash'])
+            broker_bp=dec(shared['buying_power'])
+            available=max(Decimal(0),min(bp,broker_cash,broker_settled,broker_bp))
+            details.update(method='crypto_buying_power_capped_by_settled_brokerage_cash',
+                           brokerage_cash_balance=str(broker_cash),
+                           brokerage_settled_cash=str(broker_settled),
+                           brokerage_buying_power=str(broker_bp),
+                           note='Shared pool counted once by the agent ledger; no transfer or position value is used.')
+        details['broker_eligible_cash']=str(available)
+        details['scope']='Broker funding check only; the separate agent allocation and reservations still cap all trading.'
+        self.last_cash_diagnostics[kind]=details
+        return available
 
     def working(self):
         result=[]

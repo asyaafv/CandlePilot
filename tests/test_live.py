@@ -316,6 +316,13 @@ class RunnerTests(unittest.TestCase):
             model.assert_not_called()
         self.assertEqual(self.broker.submit.call_args.args[1]['side'],'SELL')
 
+    def test_readiness_reports_funding_without_duplicate_per_symbol_reads(self):
+        self.broker.last_cash_diagnostics={'EQUITY':{'reported_cash_balance':'200','broker_eligible_cash':'200'}}
+        result=self.engine.check()
+        self.assertEqual(result['funding']['EQUITY']['broker_eligible_cash'],'200')
+        self.broker.cash.assert_called_once_with('EQUITY')
+        self.broker.submit.assert_not_called()
+
     def test_readiness_check_never_submits_or_cancels(self):
         result=self.engine.check()
         self.assertTrue(result['ready_for_entries'])
@@ -407,6 +414,99 @@ class AdapterTests(unittest.TestCase):
         broker=WebullLive.__new__(WebullLive);broker.accounts={'EQUITY':'cash'};broker.trade=MagicMock()
         with self.assertRaises(LiveError):broker.cancel_owned('cash','external',proposed(order_id='external'))
         broker.trade.order_v3.cancel_order.assert_not_called()
+
+
+
+class LinkedFundingTests(unittest.TestCase):
+    def setUp(self):
+        self.trade=MagicMock()
+        accounts=MagicMock(status_code=200)
+        accounts.json.return_value=[
+            dict(account_id='cash-private-id',account_type='CASH',account_class='INDIVIDUAL_CASH'),
+            dict(account_id='crypto-private-id',account_class='CRYPTO')]
+        self.trade.account_v2.get_account_list.return_value=accounts
+        self.rows={
+            'cash-private-id':{'currency':'USD','cash_balance':'200','settled_cash':'200','buying_power':'200'},
+            'crypto-private-id':{'currency':'USD','cash_balance':'0','buying_power':'200'}}
+        def read(account):
+            res=MagicMock(status_code=200)
+            res.json.return_value={'account_currency_assets':[self.rows[account]],
+                                   'total_net_liquidation_value':'9999999','private_field':'do-not-print'}
+            return res
+        self.trade.account_v2.get_account_balance.side_effect=read
+        self.broker=WebullLive(self.trade,MagicMock())
+        self.sleep=patch('live_broker.time.sleep');self.sleep.start()
+    def tearDown(self):
+        self.sleep.stop()
+
+    def test_linked_crypto_zero_cash_positive_buying_power_uses_real_cash_cap(self):
+        self.assertEqual(self.broker.cash('CRYPTO'),Decimal('200'))
+        details=self.broker.last_cash_diagnostics['CRYPTO']
+        self.assertEqual(details['reported_cash_balance'],'0')
+        self.assertEqual(details['broker_eligible_cash'],'200')
+        self.assertIn('settled_brokerage_cash',details['method'])
+        self.trade.order_v3.place_order.assert_not_called()
+
+    def test_positive_crypto_buying_power_is_required(self):
+        self.rows['crypto-private-id']['buying_power']='0'
+        self.assertEqual(self.broker.cash('CRYPTO'),0)
+        self.trade.account_v2.get_account_balance.assert_called_once_with('crypto-private-id')
+
+    def test_linked_funds_are_limited_by_settled_cash(self):
+        self.rows['cash-private-id']['settled_cash']='7'
+        self.assertEqual(self.broker.cash('CRYPTO'),Decimal('7'))
+
+    def test_linked_funds_are_limited_by_brokerage_buying_power(self):
+        self.rows['cash-private-id']['buying_power']='9'
+        self.assertEqual(self.broker.cash('CRYPTO'),Decimal('9'))
+
+    def test_linked_funds_are_limited_by_crypto_buying_power(self):
+        self.rows['crypto-private-id']['buying_power']='12'
+        self.assertEqual(self.broker.cash('CRYPTO'),Decimal('12'))
+
+    def test_separate_crypto_cash_is_not_added_to_brokerage_cash(self):
+        self.rows['crypto-private-id']['cash_balance']='30'
+        self.assertEqual(self.broker.cash('CRYPTO'),Decimal('30'))
+        self.trade.account_v2.get_account_balance.assert_called_once_with('crypto-private-id')
+
+    def test_negative_crypto_cash_does_not_enable_shared_fallback(self):
+        self.rows['crypto-private-id']['cash_balance']='-2'
+        self.assertEqual(self.broker.cash('CRYPTO'),0)
+        self.trade.account_v2.get_account_balance.assert_called_once_with('crypto-private-id')
+
+    def test_missing_buying_power_is_not_replaced_by_total_equity(self):
+        del self.rows['crypto-private-id']['buying_power']
+        with self.assertRaises(KeyError):self.broker.cash('CRYPTO')
+        self.assertNotIn('CRYPTO',self.broker.last_cash_diagnostics)
+
+    def test_missing_settled_cash_blocks_linked_fallback(self):
+        del self.rows['cash-private-id']['settled_cash']
+        with self.assertRaises(KeyError):self.broker.cash('CRYPTO')
+        self.assertNotIn('CRYPTO',self.broker.last_cash_diagnostics)
+
+    def test_bitcoin_holdings_and_net_asset_values_never_fund_the_calculation(self):
+        self.rows['crypto-private-id'].update(market_value='9999999',net_liquidation_value='9999999')
+        self.rows['cash-private-id'].update(cash_balance='10',settled_cash='5',buying_power='1000')
+        self.assertEqual(self.broker.cash('CRYPTO'),Decimal('5'))
+        self.trade.account_v2.get_account_position.assert_not_called()
+
+    def test_brokerage_settlement_rule_is_preserved(self):
+        self.rows['cash-private-id']['settled_cash']='40'
+        self.assertEqual(self.broker.cash('EQUITY'),Decimal('40'))
+
+    def test_report_only_exposes_selected_usd_fields(self):
+        self.broker.cash('CRYPTO')
+        text=str(self.broker.last_cash_diagnostics)
+        for private in ('cash-private-id','crypto-private-id','do-not-print','net_liquidation'):
+            self.assertNotIn(private,text)
+
+    def test_linked_calculation_never_invents_a_cash_account(self):
+        del self.broker.accounts['EQUITY']
+        with self.assertRaisesRegex(LiveError,'unavailable'):self.broker.cash('CRYPTO')
+
+    def test_both_zero_balances_stay_zero(self):
+        self.rows['cash-private-id'].update(cash_balance='0',settled_cash='0',buying_power='0')
+        self.assertEqual(self.broker.cash('CRYPTO'),0)
 
 
 if __name__=='__main__':unittest.main()

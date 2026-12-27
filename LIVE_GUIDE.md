@@ -55,10 +55,15 @@ Optional: copy `.env.live.example` to `.env.live` and enter live keys locally to
 avoid retyping them. The file is ignored by Git. Never send keys or token caches
 to ChatGPT, Qwen prompts, or GitHub. The SDK token cache is in ignored `conf/live/`.
 
-If your crypto account reports zero cash even though your brokerage has cash,
-the runner will skip crypto. It does not automatically assume linked buying
-power or move money. Verify funding/linking in Webull. It never uses Bitcoin's
-value to make a purchase possible.
+Linked Webull accounts can have zero standalone crypto cash and still share
+brokerage cash. The runner now accepts positive buying power reported for the
+crypto account, capped by the verified cash brokerage's USD cash, settled cash
+and buying power. A zero or missing crypto buying-power field still blocks
+entries; the app's displayed amount is not substituted for the API response.
+Separate positive crypto cash is capped by that account's buying power.
+No transfer is made, no position/BTC value is used, and the shared pool is
+never added twice to the agent's fixed $100 ledger. See the readiness report's
+funding section for the source amounts and calculation method.
 
 ## Stop and recovery
 
@@ -191,3 +196,14 @@ operational/project-report selection. These are narrow heuristic filters,
 not a guarantee that every remaining source is correct or price-relevant.
 QQQ/IWM/ETH can legitimately have no qualifying headline; the output now
 states that reason instead of returning an unexplained empty errors array.
+
+## Linked crypto buying power
+
+Reference: https://www.webull.com/help/faq/11111-Linking-Buying-Power . Webull
+states that linked accounts share one cash pool while crypto cash can be zero.
+The read-only readiness check reports only the relevant USD balance fields,
+without account IDs, holdings, API keys or raw response bodies. Positive crypto
+buying power is required. For linked funds, actual settled brokerage USD is an
+additional conservative cap, so temporary credit or Bitcoin collateral cannot
+expand usable funds. Unknown schemas fail closed. The $100 agent allocation,
+$40 trailing shutdown, per-entry caps and Bitcoin prohibition remain enforced.
