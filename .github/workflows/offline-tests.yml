@@ -1,0 +1,20 @@
+name: Offline tests
+on:
+  push:
+    branches: [codex-agent]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.head_ref || github.ref_name }}
+      - name: Run offline tests without broker credentials
+        run: python3 -m unittest discover -s tests -v

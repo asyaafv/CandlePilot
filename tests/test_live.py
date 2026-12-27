@@ -150,6 +150,9 @@ def current_bars():
     return [Bar((end-timedelta(minutes=99-i)).isoformat(),100+i,101+i,99+i,100+i,1000) for i in range(100)]
 
 
+from evidence_fixtures import StaticEvidence, bundle
+
+
 class RunnerTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.path=Path(self.temp.name)
@@ -161,8 +164,8 @@ class RunnerTests(unittest.TestCase):
         self.broker.quote.return_value={'bid':Decimal('200'),'ask':Decimal('200.10'),'time':datetime.now(UTC).isoformat()}
         self.broker.preview.return_value=Decimal('.25')
         self.broker.submit.side_effect=lambda a,o:{'order_id':'broker','client_order_id':o['client_order_id']}
-        self.model=MagicMock();self.model.review.return_value={'allow':True,'reason':'test'}
-        self.engine=LiveEngine(self.broker,self.book,self.model,self.path/'STOP')
+        self.model=MagicMock();self.model.review.return_value={'allow':True,'reason':'test','evidence_ids':[r['id'] for r in bundle()['items']]}
+        self.engine=LiveEngine(self.broker,self.book,self.model,self.path/'STOP',evidence=StaticEvidence())
         self.session=patch('live_agent.equity_session',return_value=True);self.session.start()
     def tearDown(self):
         self.session.stop();self.store.db.close();self.temp.cleanup()
@@ -170,6 +173,79 @@ class RunnerTests(unittest.TestCase):
     def owned(self):
         order=proposed(order_id='cl-buy');self.book.reserve('cash',order,'.25','20');self.book.apply_detail('cl-buy',detail(order,'.1','200'))
         self.broker.positions.return_value={'SPY':Decimal('.1')}
+
+    def test_missing_evidence_blocks_new_buy_before_model(self):
+        self.engine.evidence=MagicMock()
+        self.engine.evidence.get.return_value={}
+        self.engine.tick()
+        self.broker.submit.assert_not_called()
+        self.model.review.assert_not_called()
+
+    def test_missing_evidence_never_blocks_owned_risk_exit(self):
+        self.owned();self.book.request_exit()
+        self.engine.evidence=MagicMock()
+        self.engine.evidence.get.side_effect=RuntimeError('News down')
+        self.engine.tick()
+        self.assertEqual(self.broker.submit.call_args.args[1]['side'],'SELL')
+        self.engine.evidence.get.assert_not_called()
+
+    def test_fabricated_citations_cannot_reach_broker(self):
+        from evidence import EvidenceError
+        self.model.review.return_value={'allow':True,'reason':'unsupported','evidence_ids':['fake','ids']}
+        with self.assertRaises(EvidenceError):self.engine.tick()
+        self.broker.submit.assert_not_called()
+
+    def test_evidence_withdrawn_during_preview_blocks_buy(self):
+        from evidence import EvidenceError
+        def preview(*args):
+            self.engine.evidence=MagicMock()
+            self.engine.evidence.get.return_value={}
+            return Decimal('.25')
+        self.broker.preview.side_effect=preview
+        with self.assertRaises(EvidenceError):self.engine.tick()
+        self.broker.submit.assert_not_called()
+        self.assertFalse(self.book.pending())
+
+    def test_buy_audit_keeps_sources_citations_and_market_timestamps(self):
+        self.engine.tick()
+        rows=[r for r in self.store.events() if r['kind']=='live_decision_evidence']
+        self.assertEqual(len(rows),1)
+        audit=rows[0]['payload']
+        self.assertEqual(audit['symbol'],'SPY')
+        self.assertEqual(len(audit['evidence']['items']),2)
+        self.assertIn('candle_time',audit['market_data'])
+        self.assertIn('submission_quote',audit['market_data'])
+        self.assertEqual(audit['client_order_id'],self.broker.submit.call_args.args[1]['client_order_id'])
+
+    def test_readiness_cash_failure_identifies_stage_and_known_field(self):
+        self.broker.cash.side_effect=KeyError('settled_cash')
+        result=self.engine.check()
+        self.assertIn('cash balance failed',result['instruments']['SPY'])
+        self.assertIn('settled_cash',result['instruments']['SPY'])
+        self.assertFalse(result['ready_for_entries'])
+        self.broker.preview.assert_not_called()
+
+    def test_readiness_does_not_disclose_raw_sdk_errors(self):
+        self.broker.cash.side_effect=RuntimeError('secret-key-value')
+        progress=[]
+        result=self.engine.check(progress.append)
+        self.assertNotIn('secret-key-value',str(result)+str(progress))
+        self.assertIn('cash balance failed',result['instruments']['SPY'])
+
+    def test_closed_market_is_reported_before_balance_requests(self):
+        with patch('live_agent.equity_session',return_value=False):
+            result=self.engine.check()
+        self.assertTrue(all('regular market hours' in v for v in result['instruments'].values()))
+        self.broker.cash.assert_not_called()
+        self.broker.preview.assert_not_called()
+
+    def test_readiness_emits_safe_stage_progress_without_orders(self):
+        progress=[]
+        result=self.engine.check(progress.append)
+        self.assertTrue(result['ready_for_entries'])
+        self.assertTrue(any('local' in step.lower() or 'LM Studio' in step for step in progress))
+        self.assertTrue(any('order preview' in step for step in progress))
+        self.broker.submit.assert_not_called()
 
     def test_live_entry_is_budgeted_and_not_assumed_filled(self):
         self.engine.tick()

@@ -28,3 +28,11 @@
   credentials and token caches must remain separate from sandbox credentials.
 - Run `python -m unittest discover -s tests -v` for relevant changes. Tests must
   not connect to a user's live account or place real orders.
+
+- New live buys require current symbol-specific news and a primary report,
+  validated with evidence.py. Never add a model/config bypass or fabricate
+  evidence. Cached publication/retrieval dates and model citations must be
+  rechecked at submission. Source failures must never block owned risk exits.
+- SEC filing metadata is not report content. ETFs/spot crypto must not be
+  given fabricated corporate earnings. Current news is never historical
+  backtest input. Keep source fetching separate from broker credentials.
