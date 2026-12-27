@@ -173,3 +173,21 @@ shows the latest reviewed evidence; research can continue separately.
 All source parsing, failure handling and trading tests are offline fixtures.
 Run the checks on your PC to establish actual feed, Webull and model availability.
 No real orders were submitted during development.
+
+## Reading source and readiness failures
+
+CHECK_LIVE_READY.bat now prints its current stage: Webull connection, cash,
+source evidence, quote, completed candles, order preview and local model.
+Failures identify that stage, known missing response fields or controlled
+Webull HTTP errors; raw SDK bodies and credentials stay hidden. Closed ETF
+sessions are reported before requesting their cash balances. A successful
+source check never substitutes for a successful account/data/preview check.
+
+Report extraction prefers the actual article body, handles legacy Fed div
+layouts and rejects navigation-only excerpts even in a previously cached
+bundle. Explicit price-prediction/forecast headlines cannot satisfy required
+news. Unrelated Ethereum AI-benchmark announcements do not satisfy its
+operational/project-report selection. These are narrow heuristic filters,
+not a guarantee that every remaining source is correct or price-relevant.
+QQQ/IWM/ETH can legitimately have no qualifying headline; the output now
+states that reason instead of returning an unexplained empty errors array.

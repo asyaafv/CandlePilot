@@ -217,6 +217,36 @@ class RunnerTests(unittest.TestCase):
         self.assertIn('submission_quote',audit['market_data'])
         self.assertEqual(audit['client_order_id'],self.broker.submit.call_args.args[1]['client_order_id'])
 
+    def test_readiness_cash_failure_identifies_stage_and_known_field(self):
+        self.broker.cash.side_effect=KeyError('settled_cash')
+        result=self.engine.check()
+        self.assertIn('cash balance failed',result['instruments']['SPY'])
+        self.assertIn('settled_cash',result['instruments']['SPY'])
+        self.assertFalse(result['ready_for_entries'])
+        self.broker.preview.assert_not_called()
+
+    def test_readiness_does_not_disclose_raw_sdk_errors(self):
+        self.broker.cash.side_effect=RuntimeError('secret-key-value')
+        progress=[]
+        result=self.engine.check(progress.append)
+        self.assertNotIn('secret-key-value',str(result)+str(progress))
+        self.assertIn('cash balance failed',result['instruments']['SPY'])
+
+    def test_closed_market_is_reported_before_balance_requests(self):
+        with patch('live_agent.equity_session',return_value=False):
+            result=self.engine.check()
+        self.assertTrue(all('regular market hours' in v for v in result['instruments'].values()))
+        self.broker.cash.assert_not_called()
+        self.broker.preview.assert_not_called()
+
+    def test_readiness_emits_safe_stage_progress_without_orders(self):
+        progress=[]
+        result=self.engine.check(progress.append)
+        self.assertTrue(result['ready_for_entries'])
+        self.assertTrue(any('local' in step.lower() or 'LM Studio' in step for step in progress))
+        self.assertTrue(any('order preview' in step for step in progress))
+        self.broker.submit.assert_not_called()
+
     def test_live_entry_is_budgeted_and_not_assumed_filled(self):
         self.engine.tick()
         order=self.broker.submit.call_args.args[1]

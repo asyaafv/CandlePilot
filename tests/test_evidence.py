@@ -112,4 +112,58 @@ class EvidenceTests(unittest.TestCase):
         self.assertIn('Outage',row['excerpt']);self.assertIn('unresolved_incidents',row['excerpt'])
         self.assertIn('not a new publication',row['scope'])
 
+
+    def test_fed_legacy_div_extracts_article_instead_of_large_menu(self):
+        nav='Skip to main content Main Menu Toggle Button Official websites use .gov '
+        article='Recent indicators suggest that economic activity is expanding. The Committee considers inflation and employment. '*10
+        html='<html><div>'+nav*30+'</div><div id="article"><h3>Federal Reserve statement</h3><p>'+article+'</p></div></html>'
+        result=excerpt(html.encode())
+        self.assertIn('economic activity',result)
+        self.assertNotIn('Skip to main content',result)
+        self.assertNotIn('Official websites use',result)
+
+    def test_legacy_release_marker_is_used_only_to_reach_real_body(self):
+        nav='Skip to main content Main Menu Toggle Button '
+        html=('<html><div>'+nav*40+'</div><p>For release at 2:00 p.m. EST</p><p>'
+              +'The Committee assesses current economic conditions and inflation. '*10+'</p></html>')
+        result=excerpt(html.encode())
+        self.assertTrue(result.startswith('The Committee'))
+        self.assertNotIn('Skip to main',result)
+        with self.assertRaises(EvidenceError):excerpt(('<div>'+nav*40+'</div>').encode())
+
+    def test_navigation_in_main_and_nested_sidebar_is_ignored(self):
+        html=('<main><div role="navigation">Main Menu Toggle Button</div>'
+              '<aside><div>Skip to main content</div></aside>'
+              '<article><h1>Statement</h1><p>'+'Economic activity and policy report. '*10+'</p></article></main>')
+        result=excerpt(html.encode())
+        self.assertNotIn('Menu',result)
+        self.assertNotIn('Skip',result)
+        self.assertIn('Economic activity',result)
+
+    def test_cached_navigation_excerpt_cannot_satisfy_report_gate(self):
+        data=bundle(now=NOW)
+        data['items'][1]['excerpt']='Skip to main content Official websites use .gov Main Menu Toggle Button '*20
+        with self.assertRaises(EvidenceError):usable_items(data,'SPY',NOW)
+
+    def test_price_prediction_cannot_satisfy_news_gate(self):
+        data=bundle(now=NOW)
+        data['items'][0]['title']='SPY Price Prediction: could soar tomorrow'
+        with self.assertRaises(EvidenceError):usable_items(data,'SPY',NOW)
+
+    def test_no_relevant_headline_has_an_explicit_reason(self):
+        reader=Mock();reader.get.side_effect=RuntimeError('hidden')
+        collector=Collector(reader)
+        with patch.object(collector,'headline_news',return_value=[]):
+            result=collector.collect('SPY')
+        self.assertTrue(any('No relevant non-prediction headline' in e for e in result['errors']))
+
+    def test_unrelated_ethereum_benchmark_is_not_an_operational_report(self):
+        raw=('<rss><channel><item><title>EthBench: how well does AI understand Ethereum?</title>'
+             '<link>https://blog.ethereum.org/en/ethbench</link><pubDate>Fri, 25 Dec 2026 08:00:00 GMT</pubDate>'
+             '<description>AI benchmark.</description></item></channel></rss>').encode()
+        reader=Mock();reader.get.return_value=(raw,NOW.isoformat())
+        with self.assertRaises(EvidenceError):Collector(reader).ethereum_report('ETHUSD',NOW)
+        self.assertEqual(reader.get.call_count,1)
+
 if __name__=='__main__':unittest.main()
+

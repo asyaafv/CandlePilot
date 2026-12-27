@@ -120,26 +120,69 @@ def feed_items(raw,now,days):
     return sorted(result,key=lambda x:x['published_at'],reverse=True)
 
 
+NAVIGATION_PHRASES = (
+    'skip to main content', 'main menu toggle', 'search toggle button',
+    'official websites use', 'back to home', 'federal reserve facebook page',
+    'board members advisory councils', 'site map a-z index',
+)
+
+
+def navigation_only(text):
+    lower = text.lower()
+    return sum(phrase in lower for phrase in NAVIGATION_PHRASES) >= 2
+
+
+def speculative_headline(title):
+    return bool(re.search(r'price prediction|price forecast|could (?:push|surge|soar)|stocks to buy',
+                          title,re.I))
+
+
 class TextDocument(HTMLParser):
+    """Prefer article bodies; discard site chrome, hidden elements and scripts."""
+    VOID = frozenset(('area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'))
+    IGNORE = frozenset(('script','style','noscript','nav','header','footer','aside','form','button','svg'))
+    BODY_IDS = frozenset(('article','article-body','articlebody','article-content',
+                          'articlecontent','release-body','press-release','pressrelease'))
     def __init__(self):
-        super().__init__();self.hidden=0;self.main=0;self.all=[];self.focus=[]
+        super().__init__()
+        self.stack=[];self.all=[];self.focus=[];self.article=[]
     def handle_starttag(self,tag,attrs):
-        if tag in ('script','style','noscript'):self.hidden+=1
-        if tag in ('main','article'):self.main+=1
+        attrs=dict(attrs)
+        parent=self.stack[-1] if self.stack else ('',False,False,False)
+        hidden=(parent[1] or tag in self.IGNORE or 'hidden' in attrs
+                or attrs.get('aria-hidden')=='true' or attrs.get('role') in ('navigation','banner','contentinfo'))
+        identity=attrs.get('id','').lower()
+        article=(parent[3] or tag=='article' or identity in self.BODY_IDS
+                 or attrs.get('itemprop')=='articleBody')
+        main=parent[2] or tag=='main' or attrs.get('role')=='main'
+        if tag not in self.VOID:self.stack.append((tag,hidden,main,article))
+    def handle_startendtag(self,tag,attrs):
+        self.handle_starttag(tag,attrs)
+        if tag not in self.VOID:self.handle_endtag(tag)
     def handle_endtag(self,tag):
-        if tag in ('script','style','noscript'):self.hidden=max(0,self.hidden-1)
-        if tag in ('main','article'):self.main=max(0,self.main-1)
+        for i in range(len(self.stack)-1,-1,-1):
+            if self.stack[i][0]==tag:
+                del self.stack[i:]
+                break
     def handle_data(self,data):
-        if not self.hidden:
-            self.all.append(data)
-            if self.main:self.focus.append(data)
+        _,hidden,main,article=self.stack[-1] if self.stack else ('',False,False,False)
+        if hidden:return
+        self.all.append(data)
+        if main:self.focus.append(data)
+        if article:self.article.append(data)
 
 
 def excerpt(raw):
     parser=TextDocument();parser.feed(raw.decode('utf-8',errors='replace'))
-    text=clean(' '.join(parser.focus or parser.all),20000)
-    if len(text)<120 or re.search(r'access denied|verify you are human|captcha|too many requests',text,re.I):
-        raise EvidenceError('No usable source report text')
+    text=clean(' '.join(parser.article or parser.focus or parser.all),50000)
+    # Legacy Fed pages use divs rather than semantic main/article elements.
+    # The official release marker separates their navigation from the report.
+    if navigation_only(text):
+        marker=re.search(r'For release at\s+\d{1,2}:\d{2}\s*p\.?m\.?\s*(?:EST|EDT)',text,re.I)
+        if marker:text=text[marker.end():].strip()
+    if (len(text)<120 or navigation_only(text[:1400])
+            or re.search(r'access denied|verify you are human|captcha|too many requests',text,re.I)):
+        raise EvidenceError('No substantive report body extracted; website navigation is not evidence')
     return text[:1400]
 
 
@@ -158,7 +201,8 @@ class Collector:
         raw,fetched=self.reader.get(url)
         rows=feed_items(raw,now,3)
         relevant=[r for r in rows if urlparse(r['url']).hostname=='finance.yahoo.com'
-                  and re.search(TERMS[symbol],r['title']+' '+r['excerpt'],re.I)]
+                  and re.search(TERMS[symbol],r['title']+' '+r['excerpt'],re.I)
+                  and not speculative_headline(r['title'])]
         return [record(symbol,'news',r,raw,fetched,'Yahoo Finance RSS',
                        'Ticker-query headline and publisher summary; story body not independently verified.') for r in relevant[:3]]
 
@@ -178,7 +222,9 @@ class Collector:
 
     def ethereum_report(self,symbol,now):
         raw,_=self.reader.get(ETH_FEED)
-        for row in feed_items(raw,now,90)[:2]:
+        rows=[r for r in feed_items(raw,now,90) if re.search(
+            r'upgrade|hard.?fork|mainnet|network|staking|validator|security|incident|outage|protocol',r['title'],re.I)]
+        for row in rows[:2]:
             if urlparse(row['url']).hostname!='blog.ethereum.org':continue
             try:
                 body,fetched=self.reader.get(row['url'])
@@ -236,7 +282,10 @@ class Collector:
     def collect(self,symbol):
         assert_instrument_allowed(symbol,KINDS.get(symbol))
         now=datetime.now(UTC);items=[];errors=[]
-        try:items.extend(self.headline_news(symbol,now))
+        try:
+            news=self.headline_news(symbol,now)
+            items.extend(news)
+            if not news:errors.append('No relevant non-prediction headline with a valid publication date in the last 72 hours')
         except Exception:errors.append('Ticker news unavailable')
         try:
             method=self.ethereum_report if symbol=='ETHUSD' else self.solana_report if symbol=='SOLUSD' else self.macro_report
@@ -264,8 +313,9 @@ def usable_items(bundle,symbol,now=None):
             if published>now:continue
             host=urlparse(row['url']).hostname
             if row['kind']=='news':
-                if host!='finance.yahoo.com' or now-published>timedelta(days=3):continue
+                if host!='finance.yahoo.com' or now-published>timedelta(days=3) or speculative_headline(row['title']):continue
             elif row['kind']=='report':
+                if navigation_only(row['excerpt']):continue
                 if symbol in ('SPY','QQQ','IWM'):
                     if host!='www.federalreserve.gov' or now-published>timedelta(days=60):continue
                 elif symbol=='ETHUSD':

@@ -300,7 +300,8 @@ class LiveEngine:
         self.submit(account,order,fee,cost)
         self.last='Live entry submitted; waiting for broker fill reconciliation.'
 
-    def check(self):
+    def check(self,progress=None):
+        progress=progress or (lambda message: None)
         report={'mode':'PRODUCTION READINESS CHECK — no trades','capital':str(CAPITAL),'trailing_loss':str(TRAIL),
                 'bitcoin':'BLOCKED','risk':self.book.observe({}) if not any(dec(p['qty']) for p in self.book.state()['positions'].values()) else 'Existing owned position: run monitor to mark it',
                 'instruments':{}}
@@ -312,25 +313,40 @@ class LiveEngine:
             if dec(self.book.state()['baseline'].get(symbol,0))>0:
                 report['instruments'][symbol]='Excluded: pre-existing user holding in this symbol'
                 continue
+            stage='market session'
             try:
+                if kind=='EQUITY' and not equity_session(entry=True):
+                    report['instruments'][symbol]='Check again during regular market hours'
+                    progress(symbol+': market closed; no balance/data/preview call needed')
+                    continue
+                stage='cash balance'
+                progress(symbol+': checking reported cash balance')
                 available=self.broker.cash(kind)
                 if available<6:
                     report['instruments'][symbol]='Insufficient reported cash; fund/link this account separately'
                     continue
-                if kind=='EQUITY' and not equity_session(entry=True):
-                    report['instruments'][symbol]='Check again during regular market hours'
-                    continue
+                stage='news and primary report'
+                progress(symbol+': fetching news and primary report')
                 self.evidence.refresh(symbol)
                 bundle=self.evidence.get(symbol)
                 usable_items(bundle,symbol)
                 report.setdefault('evidence',{})[symbol]=bundle
+                stage='current quote'
+                progress(symbol+': checking current quote')
                 quote=self.broker.quote(symbol)
+                stage='completed candles'
+                progress(symbol+': checking completed candles')
                 bars=self.broker.bars(symbol)
+                stage='entry construction'
                 order,cost=entry_order(symbol,quote,min(MAX_ENTRY,available-1,self.book.available()-1))
+                stage='order preview'
+                progress(symbol+': requesting order preview; no order submitted')
                 fee=self.broker.preview(self.broker.accounts[kind],order)
                 report['instruments'][symbol]=f'Data and order preview passed; proposed notional <= ${cost:.2f}, fee reserve ${fee:.2f}'
                 passed+=1
                 if not model_checked:
+                    stage='local model'
+                    progress(symbol+': waiting for LM Studio structured review')
                     review=self.review_entry(bars,symbol)
                     if type(review.get('allow')) is not bool:raise LiveError('Invalid model response')
                     model_checked=True
@@ -338,8 +354,16 @@ class LiveEngine:
             except EvidenceError as exc:
                 report['instruments'][symbol]=str(exc)
                 report.setdefault('evidence',{})[symbol]=self.evidence.get(symbol)
-            except Exception:
-                report['instruments'][symbol]='Check blocked: data/permission/fractional agreement/preview/cash. No order submitted.'
+            except LiveError as exc:
+                report['instruments'][symbol]=stage+' failed: '+str(exc)+' No order submitted.'
+                progress(symbol+': '+stage+' failed')
+            except Exception as exc:
+                known={'cash_balance','settled_cash','buying_power','account_currency_assets',
+                       'estimated_transaction_fee','result','bid','ask','last_trade_time'}
+                field=exc.args[0] if isinstance(exc,KeyError) and exc.args and isinstance(exc.args[0],str) else None
+                detail='missing expected field '+field if field in known else 'unexpected or unavailable response'
+                report['instruments'][symbol]=stage+' failed: '+detail+'. Raw response omitted. No order submitted.'
+                progress(symbol+': '+stage+' failed')
         report['ready_for_entries']=passed>0 and model_checked and not self.book.state()['halted'] and not self.book.pending()
         return report
 
@@ -380,11 +404,13 @@ def main(argv=None):
     print('LIVE policy: $100 agent capital; $40 trailing shutdown; max $20 entry; BTC NEVER. No transfers or derivatives.',flush=True)
     try:
         with SingleRunner():
+            print('Connecting to Webull; approve any device/2FA request in the Webull app.',flush=True)
             trade,data=create_live_clients(args.prompt)
+            print('SDK initialized; requesting account list and permitted holdings.',flush=True)
             book=LiveBook(Store(ROOT/'data'/'live.sqlite3'))
             engine=LiveEngine(WebullLive(trade,data),book)
             if not args.run:
-                print(json.dumps(engine.check(),indent=2));return 0
+                print(json.dumps(engine.check(progress=lambda message: print(message,flush=True)),indent=2));return 0
             engine.evidence.start([s for s,k in UNIVERSE.items() if k in engine.broker.accounts])
             print('Evidence reader started; new entries wait for fresh news and a primary report.',flush=True)
             print('REAL automatic order submission enabled. LM Studio must be running for entries.',flush=True)
