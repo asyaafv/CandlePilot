@@ -307,6 +307,7 @@ class LiveEngine:
                 'instruments':{}}
         passed=0
         model_checked=False
+        checked_cash={}
         report['model']='Not checked: no eligible instrument yet'
         for symbol,kind in UNIVERSE.items():
             if kind not in self.broker.accounts:continue
@@ -321,9 +322,14 @@ class LiveEngine:
                     continue
                 stage='cash balance'
                 progress(symbol+': checking reported cash balance')
-                available=self.broker.cash(kind)
+                if kind not in checked_cash:
+                    checked_cash[kind]=self.broker.cash(kind)
+                available=checked_cash[kind]
+                diagnostics=getattr(self.broker,'last_cash_diagnostics',{})
+                if isinstance(diagnostics,dict) and isinstance(diagnostics.get(kind),dict):
+                    report.setdefault('funding',{})[kind]=diagnostics[kind]
                 if available<6:
-                    report['instruments'][symbol]='Insufficient reported cash; fund/link this account separately'
+                    report['instruments'][symbol]='API-verified cash/buying power is below the entry minimum; inspect funding diagnostics. Shared buying power may differ from standalone crypto cash.'
                     continue
                 stage='news and primary report'
                 progress(symbol+': fetching news and primary report')

@@ -36,3 +36,9 @@
 - SEC filing metadata is not report content. ETFs/spot crypto must not be
   given fabricated corporate earnings. Current news is never historical
   backtest input. Keep source fetching separate from broker credentials.
+
+- Linked crypto can report zero standalone cash. Require positive crypto API
+  buying power and cap it by real settled USD in the verified cash brokerage.
+  Never use BTC, market value, NAV or margin to increase available funds. The
+  shared pool must not be added twice to the fixed agent ledger. Missing fields
+  remain a blocker; do not substitute the user's app display for API evidence.
